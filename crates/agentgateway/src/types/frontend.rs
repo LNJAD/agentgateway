@@ -111,6 +111,11 @@ pub struct TLS {
 	#[cfg_attr(feature = "schema", schemars(with = "Option<Vec<String>>"))]
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub key_exchange_groups: Option<Vec<crate::transport::tls::KeyExchangeGroup>>,
+	/// If set, the downstream client certificate (URL-encoded PEM) is injected
+	/// into the upstream request as an HTTP header with this name.
+	/// Only effective when mTLS client authentication is active.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub certificate_header: Option<Strng>,
 }
 
 impl Default for TLS {
@@ -122,6 +127,7 @@ impl Default for TLS {
 			max_version: None,
 			cipher_suites: None,
 			key_exchange_groups: None,
+			certificate_header: None,
 		}
 	}
 }

@@ -1012,6 +1012,31 @@ impl HTTPProxy {
 			req.extensions_mut().insert(ns.clone());
 			log.outgoing_span = Some(ns);
 		}
+
+		// Forward downstream client certificate as an HTTP header when configured.
+		if let Some(tls) = &frontend_policies.tls
+			&& let Some(cert_header_name) = &tls.certificate_header
+		{
+			if let Some(src) = req.extensions().get::<cel::SourceContext>()
+				&& let Some(tls_info) = &src.tls
+				&& let Some(pem) = &tls_info.pem
+			{
+				match (
+					HeaderName::from_bytes(cert_header_name.as_bytes()),
+					HeaderValue::from_str(pem.as_str()),
+				) {
+					(Ok(name), Ok(value)) => {
+						req.headers_mut().insert(name, value);
+					},
+					(Err(e), _) => {
+						warn!("invalid certificate_header name '{}': {e}", cert_header_name);
+					},
+					(_, Err(e)) => {
+						warn!("certificate PEM value is not a valid header value: {e}");
+					},
+				}
+			}
+		}
 	}
 
 	fn detect_misdirected(

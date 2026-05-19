@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use agent_core::strng;
 use agent_core::strng::Strng;
+use base64::Engine as _;
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use futures_util::TryFutureExt;
 use rustls::crypto::{CryptoProvider, SupportedKxGroup};
 use rustls::server::ParsedCertificate;
@@ -989,6 +991,11 @@ pub struct TlsInfo {
 	/// The CN of the subject from the downstream certificate, if available.
 	#[serde(default)]
 	pub subject_cn: Option<Strng>,
+	/// URL-encoded PEM representation of the downstream client certificate.
+	/// Compatible with NGINX ssl-client-escaped-cert / Envoy %DOWNSTREAM_PEER_CERT%.
+	/// Accessible in CEL as `source.tls.pem`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub pem: Option<Strng>,
 }
 
 #[apply(schema!)]
@@ -1023,18 +1030,36 @@ impl fmt::Display for IstioIdentity {
 	}
 }
 
+/// Encode raw DER certificate bytes as a URL-encoded PEM string suitable
+/// for use as an HTTP header value. Matches the format produced by NGINX's
+/// `$ssl_client_escaped_cert` and Envoy's `%DOWNSTREAM_PEER_CERT%`.
+pub(crate) fn der_to_url_encoded_pem(der: &[u8]) -> String {
+	let b64 = base64::prelude::BASE64_STANDARD.encode(der);
+	let mut pem = String::with_capacity(b64.len() + (b64.len() / 64) + 56);
+	pem.push_str("-----BEGIN CERTIFICATE-----\n");
+	for chunk in b64.as_bytes().chunks(64) {
+		// base64 output is ASCII; chunks of ASCII bytes are valid UTF-8
+		pem.push_str(std::str::from_utf8(chunk).unwrap());
+		pem.push('\n');
+	}
+	pem.push_str("-----END CERTIFICATE-----\n");
+	utf8_percent_encode(&pem, NON_ALPHANUMERIC).to_string()
+}
+
 pub fn identity_from_connection(conn: &rustls::CommonState) -> Option<TlsInfo> {
 	use x509_parser::prelude::*;
-	let cert = conn
-		.peer_certificates()
-		.and_then(|certs| certs.first())
-		.and_then(|cert| match X509Certificate::from_der(cert) {
-			Ok((_, a)) => Some(a),
-			Err(e) => {
-				warn!("invalid certificate: {e}");
-				None
-			},
-		})?;
+	let certs = conn.peer_certificates()?;
+	let raw_cert = certs.first()?;
+	// Copy DER bytes before the X509Certificate borrows raw_cert.
+	let der_bytes: Vec<u8> = raw_cert.as_ref().to_vec();
+
+	let cert = match X509Certificate::from_der(raw_cert) {
+		Ok((_, a)) => a,
+		Err(e) => {
+			warn!("invalid certificate: {e}");
+			return None;
+		},
+	};
 
 	let (issuer, subject, subject_cn) = names(&cert);
 	let (istio, sans) = sans(cert).ok()?;
@@ -1055,6 +1080,7 @@ pub fn identity_from_connection(conn: &rustls::CommonState) -> Option<TlsInfo> {
 		issuer,
 		subject,
 		subject_cn,
+		pem: Some(strng::new(der_to_url_encoded_pem(&der_bytes))),
 	})
 }
 fn names(cert: &X509Certificate) -> (Strng, Strng, Option<Strng>) {
@@ -1126,4 +1152,40 @@ fn display_list<T: ToString>(i: &[T]) -> String {
 		.map(|id| id.to_string())
 		.collect::<Vec<String>>()
 		.join(",")
+}
+
+#[cfg(test)]
+mod tests {
+	use base64::Engine as _;
+	use percent_encoding::percent_decode_str;
+
+	use super::*;
+
+	#[test]
+	fn pem_encoding_no_raw_newlines() {
+		let der = b"fake-der-bytes-for-encoding-test";
+		let encoded = der_to_url_encoded_pem(der);
+		assert!(!encoded.contains('\n'), "encoded PEM must not contain raw newlines");
+		assert!(!encoded.contains('\r'), "encoded PEM must not contain raw carriage returns");
+		assert!(encoded.contains("%0A"), "encoded PEM must use %0A for newlines");
+	}
+
+	#[test]
+	fn pem_encoding_round_trips() {
+		let der: Vec<u8> = (0u8..=255).collect();
+		let encoded = der_to_url_encoded_pem(&der);
+
+		let decoded_pem = percent_decode_str(&encoded).decode_utf8().unwrap();
+		let pem_body: String = decoded_pem
+			.lines()
+			.filter(|l| !l.starts_with("-----"))
+			.collect();
+		let decoded_der = base64::prelude::BASE64_STANDARD.decode(&pem_body).unwrap();
+		assert_eq!(decoded_der, der, "round-trip must recover original DER bytes");
+	}
+
+	#[test]
+	fn tls_info_pem_defaults_to_none() {
+		assert!(TlsInfo::default().pem.is_none());
+	}
 }

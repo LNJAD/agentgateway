@@ -991,6 +991,7 @@ impl Gateway {
 					issuer: crate::strng::EMPTY,
 					subject: crate::strng::EMPTY,
 					subject_cn: None,
+					pem: None,
 				}),
 				server_name: None,
 				negotiated_alpn: None,

@@ -2220,6 +2220,7 @@ fn frontend_policy_from_proto(
 			max_version: map_tls_version(t.max_version),
 			cipher_suites: convert_tls_cipher_suites(&t.cipher_suites, diagnostics),
 			key_exchange_groups: convert_tls_key_exchange_groups(&t.key_exchange_groups, diagnostics),
+			certificate_header: t.certificate_header.as_deref().map(strng::new),
 		}),
 		Some(fps::Kind::Tcp(t)) => FrontendPolicy::TCP(frontend::TCP {
 			keepalives: t

@@ -1692,6 +1692,7 @@ pub fn full_example_executor() -> ExecutorSerde {
 				issuer: Default::default(),
 				subject: Default::default(),
 				subject_cn: Some("cn".into()),
+				pem: None,
 			}),
 			unverified_workload: Some(WorkloadContext {
 				name: "pod-1".into(),

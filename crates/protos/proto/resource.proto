@@ -575,6 +575,11 @@ message FrontendPolicySpec {
     // If empty, defaults are used.
     repeated TLSConfig.KeyExchangeGroup key_exchange_groups = 6;
 
+    // If set, the downstream client certificate (URL-encoded PEM format) is
+    // forwarded to the upstream as an HTTP header with this name.
+    // Only effective when mTLS client authentication is in use.
+    optional string certificate_header = 7;
+
     // TODO: allow setting mTLS things as well
   }
 

@@ -7782,6 +7782,10 @@ type FrontendPolicySpec_TLS struct {
 	// Key exchange groups allowed for negotiating TLS.
 	// If empty, defaults are used.
 	KeyExchangeGroups []TLSConfig_KeyExchangeGroup `protobuf:"varint,6,rep,packed,name=key_exchange_groups,json=keyExchangeGroups,proto3,enum=agentgateway.dev.resource.TLSConfig_KeyExchangeGroup" json:"key_exchange_groups,omitempty"`
+	// If set, the downstream client certificate (URL-encoded PEM format) is
+	// forwarded to the upstream as an HTTP header with this name.
+	// Only effective when mTLS client authentication is in use.
+	CertificateHeader *string `protobuf:"bytes,7,opt,name=certificate_header,json=certificateHeader,proto3,oneof" json:"certificate_header,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -7856,6 +7860,13 @@ func (x *FrontendPolicySpec_TLS) GetKeyExchangeGroups() []TLSConfig_KeyExchangeG
 		return x.KeyExchangeGroups
 	}
 	return nil
+}
+
+func (x *FrontendPolicySpec_TLS) GetCertificateHeader() string {
+	if x != nil && x.CertificateHeader != nil {
+		return *x.CertificateHeader
+	}
+	return ""
 }
 
 type FrontendPolicySpec_TCP struct {

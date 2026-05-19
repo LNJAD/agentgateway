@@ -440,6 +440,10 @@ func translateFrontendTLS(policy *agentgateway.AgentgatewayPolicy, name string) 
 	}
 	spec.KeyExchangeGroups = convertTLSKeyExchangeGroups(tls.KeyExchangeGroups)
 
+	if tls.CertificateHeader != nil {
+		spec.CertificateHeader = tls.CertificateHeader
+	}
+
 	tlsPolicy := &api.Policy{
 		Key:  name + frontendTlsPolicySuffix,
 		Name: TypedResourceName(wellknown.AgentgatewayPolicyGVK.Kind, policy),

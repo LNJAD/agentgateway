@@ -576,6 +576,16 @@ type FrontendTLS struct {
 	// +optional
 	KeyExchangeGroups []KeyExchangeGroup `json:"keyExchangeGroups,omitempty"`
 
+	// certificateHeader, if set, forwards the downstream client certificate to the
+	// upstream backend as an HTTP header with this name. The value is URL-encoded
+	// PEM format (compatible with NGINX ssl-client-escaped-cert and Envoy's
+	// %DOWNSTREAM_PEER_CERT%). Only effective when mTLS is enabled on the listener.
+	//
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	// +optional
+	CertificateHeader *string `json:"certificateHeader,omitempty"`
+
 	// TODO: mirror the tuneables on BackendTLS
 }
 
